@@ -3,6 +3,7 @@ import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 plugins {
     kotlin("jvm") version "2.1.10"
     `maven-publish`
+    signing
 }
 
 group = "life.chute"
@@ -46,10 +47,32 @@ tasks.test {
     providers.gradleProperty("boringtun").orNull?.let { systemProperty("boringtun", it) }
 }
 
+// The same sources always make the same files. They also do not contain the local time.
+tasks.withType<AbstractArchiveTask>().configureEach {
+    isPreserveFileTimestamps = false
+    isReproducibleFileOrder = true
+}
+
+// The licenses require this. The folder has its own name because Android apps fail to build
+// when two libraries have the same file.
+tasks.withType<Jar>().configureEach {
+    from(files("LICENSE", "THIRD_PARTY_NOTICES.md")) {
+        into("META-INF/life.chute.culvert")
+    }
+}
+
+// Maven Central does not accept a library without this file. The documentation of the API
+// is in the sources.
+val javadocJar by tasks.registering(Jar::class) {
+    archiveClassifier = "javadoc"
+    from("README.md")
+}
+
 publishing {
     publications.create<MavenPublication>("maven") {
         artifactId = "culvert"
         from(components["java"])
+        artifact(javadocJar)
         pom {
             name = "Culvert"
             description = "The WireGuard protocol in Kotlin, for the JVM and Android"
@@ -63,13 +86,49 @@ publishing {
             developers {
                 developer {
                     name = "ChuteDevs"
+                    email = "devs@chute.life"
                     url = "https://github.com/ChuteDevs"
                 }
             }
             scm {
                 url = "https://github.com/ChuteDevs/culvert-kotlin"
                 connection = "scm:git:https://github.com/ChuteDevs/culvert-kotlin.git"
+                developerConnection = "scm:git:ssh://git@github.com/ChuteDevs/culvert-kotlin.git"
             }
         }
+    }
+    repositories.maven {
+        name = "staging"
+        url = uri(layout.buildDirectory.dir("staging"))
+    }
+}
+
+// Only for releases: whoever makes them passes -Psigning.gnupg.keyName.
+val hasSigningKey = providers.gradleProperty("signing.gnupg.keyName").isPresent
+if (hasSigningKey) {
+    signing {
+        useGpgCmd()
+        sign(publishing.publications)
+    }
+}
+
+val cleanStaging by tasks.registering(Delete::class) {
+    delete(layout.buildDirectory.dir("staging"))
+}
+
+val publishToStaging = tasks.named("publishMavenPublicationToStagingRepository") {
+    dependsOn(cleanStaging)
+}
+
+tasks.register<Zip>("centralBundle") {
+    description = "Makes the file to upload to Maven Central."
+    dependsOn(tasks.test, publishToStaging)
+    from(layout.buildDirectory.dir("staging")) {
+        exclude("**/maven-metadata.xml*")
+    }
+    archiveFileName = "culvert-$version-bundle.zip"
+    destinationDirectory = layout.buildDirectory
+    doFirst {
+        require(hasSigningKey) { "signing.gnupg.keyName is not set, and Maven Central needs signatures" }
     }
 }

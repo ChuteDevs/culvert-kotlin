@@ -17,19 +17,10 @@ This is the Kotlin version of [Culvert](https://github.com/ChuteDevs/culvert) fo
 
 ## Install
 
-Culvert is not on Maven Central yet. Build it with JDK 11 to 24 and put it into your local Maven repository:
-
-```sh
-git clone https://github.com/ChuteDevs/culvert-kotlin.git
-cd culvert-kotlin
-./gradlew publishToMavenLocal
-```
-
-Then, in your `build.gradle.kts`:
+In your `build.gradle.kts`:
 
 ```kotlin
 repositories {
-    mavenLocal()
     mavenCentral()
 }
 
@@ -37,6 +28,8 @@ dependencies {
     implementation("life.chute:culvert:0.1.0")
 }
 ```
+
+You can also build it yourself, for example when a version is not on Maven Central yet. You need JDK 11 to 24. Run `./gradlew publishToMavenLocal` in a copy of this repository, and add `mavenLocal()` to the `repositories` of your project.
 
 ## Use
 

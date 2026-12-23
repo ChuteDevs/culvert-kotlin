@@ -182,13 +182,13 @@ class ObfuscationTest : ClockTest() {
     @Test
     fun dataThatLooksLikeAHandshakeMessage() {
         val obfuscation = obfuscation(
-            s1 = 15, s2 = 32, s3 = 20, s4 = 8,
+            s1 = 15, s2 = 32, s3 = 28, s4 = 8,
             h1 = "10-2000000000", h2 = "2000000001-3000000000", h3 = "3000000001-4294967295",
         )
         val link = TestLink(obfuscation = obfuscation)
         link.connect()
         // These are as long as an initiation, a response and a cookie reply.
-        for (length in listOf(15 + 148, 32 + 92, 20 + 64)) {
+        for (length in listOf(15 + 148, 32 + 92, 28 + 64)) {
             for (i in 0 until 300) {
                 link.write(link.a, testPacket(i, length - 8 - 32 - 28))
             }

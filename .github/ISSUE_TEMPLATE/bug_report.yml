@@ -1,0 +1,46 @@
+name: Bug report
+description: Something in Culvert does not work as it should.
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **This issue will be public.** Leave out private keys, preshared keys and server addresses.
+  - type: input
+    id: version
+    attributes:
+      label: Culvert version or commit
+    validations:
+      required: true
+  - type: input
+    id: system
+    attributes:
+      label: System and Java or Android version
+      placeholder: Android 16, or Java 21 on Linux
+    validations:
+      required: true
+  - type: input
+    id: peer
+    attributes:
+      label: The other side
+      description: The WireGuard implementation that Culvert talks to, with its version.
+      placeholder: wireguard-go 0.0.20250522
+  - type: textarea
+    id: what
+    attributes:
+      label: What happens, and what did you expect?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps or code to reproduce
+      description: A failing test is best.
+    validations:
+      required: true
+  - type: textarea
+    id: trace
+    attributes:
+      label: Stack trace
+      description: If there was an exception.
+      render: text

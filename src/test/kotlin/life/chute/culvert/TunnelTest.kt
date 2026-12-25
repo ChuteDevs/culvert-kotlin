@@ -229,16 +229,45 @@ class TunnelTest : ClockTest() {
         assertAnswer(4, link.a.read(response))
     }
 
+    /**
+     * The initiation of the peer ends ours. The response to ours may still be on its way,
+     * but one that was held back must not start a session much later.
+     */
     @Test
-    fun responseAfter90SecondsIsRejected() {
+    fun responseToAnInitiationThatIsNoLongerRepeated() {
+        for (delay in listOf(9.0, 10.0)) {
+            val link = TestLink()
+            val response = link.b.read(link.a.tunnel.forceHandshake().single()).datagrams.single()
+            advance(1.0)
+            link.send(link.b, link.b.tunnel.forceHandshake())
+            advance(delay - 1.0)
+            val result = link.a.read(response)
+            if (delay < 10) assertAnswer(4, result) else assertRejected(Rejection.HANDSHAKE, result)
+        }
+    }
+
+    /** No tick has removed the initiation by then. */
+    @Test
+    fun responseThatComesTooLateIsRejected() {
+        for (delay in listOf(89.0, 90.0)) {
+            val link = TestLink()
+            val response = link.b.read(link.a.tunnel.forceHandshake().single()).datagrams.single()
+            advance(delay)
+            val result = link.a.read(response)
+            if (delay < 90) assertAnswer(4, result) else assertRejected(Rejection.HANDSHAKE, result)
+        }
+    }
+
+    /**
+     * Both peers start at the same moment, and a response takes longer than the five
+     * seconds after which an initiation is repeated.
+     */
+    @Test
+    fun initiationsThatCrossOnASlowLink() {
         val link = TestLink()
-        val response = link.b.read(link.a.tunnel.forceHandshake().single()).datagrams.single()
-        // The initiation of the peer ends ours, but its response may still arrive.
-        advance(1.0)
-        link.send(link.b, link.b.tunnel.forceHandshake())
-        advance(89.0)
-        assertTrue(link.a.tunnel.tick().datagrams.isEmpty())
-        assertRejected(Rejection.HANDSHAKE, link.a.read(response))
+        link.runWithDelay(60, 3.0)
+        assertTrue(link.a.delivered.size >= 50, "${link.a.delivered.size}")
+        assertTrue(link.b.delivered.size >= 50, "${link.b.delivered.size}")
     }
 
     @Test

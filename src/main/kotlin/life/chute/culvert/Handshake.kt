@@ -123,9 +123,18 @@ private fun timestamp(seconds: Long, nanoseconds: Int) = ByteArray(TIMESTAMP_SIZ
     it.writeInt(8, Integer.reverseBytes(nanoseconds))
 }
 
+/**
+ * How long the response may take once we no longer repeat an initiation. While we repeat
+ * it, an initiation is one of the last two for at least this long.
+ */
+private const val LATE_RESPONSE_TIME = 2 * REKEY_TIMEOUT
+
 /** An initiation that waits for a response. */
 private class PendingInitiation(val localIndex: Int, val ephemeralPrivateKey: ByteArray, val state: NoiseState) {
     val sentAt = Clock.now()
+
+    /** A response that arrives later is not accepted. */
+    var answerBy = sentAt + REKEY_ATTEMPT_TIME
 }
 
 internal class HandshakeResponse(val message: ByteArray, val session: Session)
@@ -186,7 +195,7 @@ internal class Handshake(
 
     /** Drop keys of an unanswered initiation that is too old to be answered. */
     fun discardOldInitiation() {
-        previous?.let { if (Clock.now() - it.sentAt >= REKEY_ATTEMPT_TIME) previous = null }
+        previous?.let { if (Clock.now() >= it.answerBy) previous = null }
     }
 
     // Initiator
@@ -218,12 +227,17 @@ internal class Handshake(
         return message
     }
 
-    /** null if this does not answer one of our last two initiations. */
+    /** null if this does not answer one of our last two initiations, or comes too late. */
     fun readResponse(message: ByteArray): CompletedHandshake? {
         val localIndex = message.readInt(8)
         val pending = current?.takeIf { it.localIndex == localIndex }
             ?: previous?.takeIf { it.localIndex == localIndex }
             ?: return null
+        // Held back and delivered later, a response would start a session that the peer
+        // may no longer have, and everything we send would be lost in it.
+        if (Clock.now() >= pending.answerBy) {
+            return null
+        }
 
         val ephemeral = message.copyOfRange(RESPONSE_EPHEMERAL, RESPONSE_EMPTY)
         val state = pending.state.copy()
@@ -266,10 +280,11 @@ internal class Handshake(
         lastReceivedTimestamp = timestamp
 
         val response = makeResponse(state, ephemeral, initiation.readInt(4), makeLocalIndex()) ?: return null
-        if (current != null) {
-            // Both sides have started a handshake. Stop repeating ours, but accept
-            // the response to it: the peer may already be using that session.
-            previous = current
+        current?.let {
+            // Both sides have started a handshake. Stop repeating ours, but accept the
+            // response to it for a while: the peer may already be using that session.
+            it.answerBy = minOf(it.answerBy, it.sentAt + LATE_RESPONSE_TIME)
+            previous = it
             current = null
         }
         return response

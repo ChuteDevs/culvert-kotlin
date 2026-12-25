@@ -110,6 +110,7 @@ The data tags of AmneziaWG 2.0 (`<d>`, `<ds>`, `<dz>`) are not supported.
 ## Differences from boringtun
 
 - After giving up on a peer that does not answer, a tunnel with a keepalive interval keeps trying.
+- Giving up does not end the sessions. Until they are 180 seconds old, they still accept what the peer sends, as in WireGuard itself.
 - A tunnel normally starts a handshake on its own only when its last handshake message is at least 5 seconds old, as in wireguard-go.
 - The 10-second keepalive and the 15-second handshake retry count from the packet that needs an answer.
 - One sender gets at most 20 handshake messages per second, even with a valid cookie.

@@ -186,7 +186,7 @@ public class Tunnel @JvmOverloads constructor(
 
         when (timers.nextEvent(hasSession = session != null, handshake.isInProgress)) {
             TimerEvent.GIVE_UP -> {
-                forgetEverything()
+                stopSending()
                 TickResult(hasGivenUp = true)
             }
             TimerEvent.SEND_INITIATION -> TickResult(startHandshake())
@@ -216,6 +216,15 @@ public class Tunnel @JvmOverloads constructor(
 
     private fun forgetEverything() {
         sessions.fill(null)
+        stopSending()
+    }
+
+    /**
+     * Drop what is waiting, and send nothing until there is a reason again. The sessions
+     * can still receive: maybe the peer could not reach us either, and then it still has
+     * them. The one that it uses becomes current again.
+     */
+    private fun stopSending() {
         current = null
         queue.clear()
         handshake.cancel()

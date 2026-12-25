@@ -497,15 +497,31 @@ class TunnelTest : ClockTest() {
         assertEquals(listOf(3), tags(link.b.delivered))
     }
 
+    /**
+     * The peer may not have been able to reach us either. Then it still has the session,
+     * and what it sends must not be lost until it notices.
+     */
     @Test
-    fun givingUpEndsSessions() {
+    fun givingUpKeepsSessionsThatCanStillReceive() {
         val link = TestLink()
         link.connect()
-        val late = link.a.tunnel.write(testPacket(1)).single()
+        val first = link.a.tunnel.write(testPacket(1)).single()
+        val second = link.a.tunnel.write(testPacket(2)).single()
         link.b.tunnel.forceHandshake()
         advance(90.0)
         assertTrue(link.b.tunnel.tick().hasGivenUp)
-        assertRejected(Rejection.INVALID, link.b.read(late))
+
+        // B starts over as soon as it has something to send.
+        assertEquals(listOf(1), types(link.b.tunnel.write(testPacket(3))))
+        val result = link.b.read(first)
+        assertEquals(listOf(1), tags(listOfNotNull(result.packet)))
+        assertTrue(result.isAuthentic)
+        // A has used the session, so B sends with it again.
+        link.send(link.b, result.datagrams)
+        assertEquals(listOf(3), tags(link.a.delivered))
+
+        advance(90.0)
+        assertRejected(Rejection.INVALID, link.b.read(second))
     }
 
     /** The end of the session has to be avoided, but only the initiator does that. */

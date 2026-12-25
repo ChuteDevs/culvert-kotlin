@@ -48,8 +48,9 @@ public class TickResult internal constructor(
     public val datagrams: List<ByteArray> = emptyList(),
 
     /**
-     * The peer has not answered for too long. Sessions and queued packets are gone. The
-     * next [Tunnel.write] starts over.
+     * The peer has not answered for too long. Queued packets are gone, and the next
+     * [Tunnel.write] starts over. Sessions that are not too old yet still accept what the
+     * peer sends.
      */
     public val hasGivenUp: Boolean = false,
 )

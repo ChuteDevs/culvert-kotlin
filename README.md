@@ -25,7 +25,7 @@ repositories {
 }
 
 dependencies {
-    implementation("life.chute:culvert:0.1.0")
+    implementation("life.chute:culvert:0.1.1")
 }
 ```
 

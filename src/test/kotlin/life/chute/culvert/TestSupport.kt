@@ -40,13 +40,26 @@ abstract class ClockTest {
     /**
      * Tick both peers every 250 ms and send a packet both ways once per second, on a
      * network that takes [delay] seconds in each direction.
+     *
+     * [bIsLinuxServer] makes B behave like a server that runs WireGuard for Linux. It
+     * sends no packet before it has received one. When it answers an initiation, it
+     * forgets the session it had made for the one before, unless A has used it by then.
      */
-    protected fun TestLink.runWithDelay(seconds: Int, delay: Double) {
+    protected fun TestLink.runWithDelay(seconds: Int, delay: Double, bIsLinuxServer: Boolean = false) {
         class Transit(val arrivesAt: Double, val receiver: TestPeer, val datagram: ByteArray)
 
         val network = ArrayDeque<Transit>()
+        // Indexes of sessions, for bIsLinuxServer.
+        var unused: Int? = null
+        val forgotten = HashSet<Int>()
         fun transmit(sender: TestPeer, datagrams: List<ByteArray>) {
             sender.sent += datagrams
+            if (bIsLinuxServer && sender === b) {
+                for (response in datagrams.filter { it.readInt(0) == 2 }) {
+                    unused?.let { forgotten += it }
+                    unused = response.readInt(4)
+                }
+            }
             datagrams.mapTo(network) { Transit(now + delay, other(sender), it) }
         }
         // Steps of 10 ms. The peers do not tick at the same moment.
@@ -54,13 +67,20 @@ abstract class ClockTest {
             advance(0.01)
             while (network.isNotEmpty() && network.first().arrivesAt <= now) {
                 val transit = network.removeFirst()
+                if (transit.receiver === b && transit.datagram.readInt(0) == 4) {
+                    val index = transit.datagram.readInt(4)
+                    if (index in forgotten) continue
+                    if (index == unused) unused = null
+                }
                 val result = transit.receiver.read(transit.datagram)
                 result.packet?.let { transit.receiver.delivered += it }
                 transmit(transit.receiver, result.datagrams)
             }
             if (step % 100 == 50) {
                 transmit(a, a.tunnel.write(testPacket(step)))
-                transmit(b, b.tunnel.write(testPacket(step)))
+                if (!bIsLinuxServer || b.delivered.isNotEmpty()) {
+                    transmit(b, b.tunnel.write(testPacket(step)))
+                }
             }
             if (step % 25 == 0) transmit(a, a.tunnel.tick().datagrams)
             if (step % 25 == 10) transmit(b, b.tunnel.tick().datagrams)

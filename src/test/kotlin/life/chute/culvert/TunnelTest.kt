@@ -270,6 +270,39 @@ class TunnelTest : ClockTest() {
         assertTrue(link.b.delivered.size >= 50, "${link.b.delivered.size}")
     }
 
+    /**
+     * A repeated initiation makes the peer replace the session that it has just made. If
+     * that went on after a response, no session would last long enough to be used.
+     */
+    @Test
+    fun responseToThePreviousInitiationEndsTheRetries() {
+        val link = TestLink()
+        val first = assertAnswer(2, link.b.read(link.a.tunnel.forceHandshake().single()))
+        advance(6.0)
+        val second = assertAnswer(2, link.b.read(link.a.tunnel.tick().datagrams.single()))
+        assertAnswer(4, link.a.read(first))
+        repeat(9) {
+            advance(1.0)
+            assertEquals(emptyList(), types(link.a.tunnel.tick().datagrams))
+        }
+        // The peer uses only the session of the second one.
+        assertAnswer(4, link.a.read(second))
+    }
+
+    /** What is sent before the server uses the same session as we do is lost. */
+    @Test
+    fun slowLinkToALinuxServer() {
+        // Packets are sent at 0.5 s, 1.5 s and so on, and have the time as the tag.
+        val expected = (2050..5450 step 100).toList()
+        for (delay in listOf(1.0, 2.7, 3.5, 4.5)) {
+            val link = TestLink()
+            link.runWithDelay(60, delay, bIsLinuxServer = true)
+            assertTrue(types(link.a.sent).count { it == 1 } <= 2, "delay $delay")
+            assertTrue(tags(link.b.delivered).containsAll(expected), "delay $delay")
+            assertTrue(tags(link.a.delivered).containsAll(expected), "delay $delay")
+        }
+    }
+
     @Test
     fun replayedInitiationIsRejected() {
         val link = TestLink()

@@ -198,6 +198,13 @@ internal class Handshake(
         previous?.let { if (Clock.now() >= it.answerBy) previous = null }
     }
 
+    /** End the handshake, but accept the response to the current initiation for a while. */
+    private fun stopRepeating() {
+        current?.let { it.answerBy = minOf(it.answerBy, it.sentAt + LATE_RESPONSE_TIME) }
+        previous = current
+        current = null
+    }
+
     // Initiator
 
     fun makeInitiation(localIndex: Int): ByteArray {
@@ -221,7 +228,7 @@ internal class Handshake(
         addMacs(message, INITIATION_MACS, localIndex)
 
         // Without a current one, the previous one may still get its response: see
-        // respondTo.
+        // stopRepeating.
         previous = current ?: previous
         current = PendingInitiation(localIndex, ephemeralPrivateKey, state)
         return message
@@ -247,12 +254,15 @@ internal class Handshake(
         val key = state.mixPresharedKey(presharedKey)
         state.open(key, message.copyOfRange(RESPONSE_EMPTY, RESPONSE_MACS)) ?: return null
 
-        // If this was for the previous one, go on with the current one: the peer may
-        // have it by now, and then it no longer uses this session.
         if (pending === current) {
             current = null
+            previous = null
+        } else {
+            // The peer may have the current one by now, and then it no longer uses this
+            // session. So wait for that response too, but do not send another initiation:
+            // it would end the next session in the same way.
+            stopRepeating()
         }
-        previous = null
         val session = makeSession(state, localIndex, peerIndex = message.readInt(4), isInitiator = true)
         return CompletedHandshake(session, Clock.now() - pending.sentAt)
     }
@@ -280,12 +290,10 @@ internal class Handshake(
         lastReceivedTimestamp = timestamp
 
         val response = makeResponse(state, ephemeral, initiation.readInt(4), makeLocalIndex()) ?: return null
-        current?.let {
-            // Both sides have started a handshake. Stop repeating ours, but accept the
-            // response to it for a while: the peer may already be using that session.
-            it.answerBy = minOf(it.answerBy, it.sentAt + LATE_RESPONSE_TIME)
-            previous = it
-            current = null
+        if (current != null) {
+            // Both sides have started a handshake. The peer may already be using the
+            // session of ours.
+            stopRepeating()
         }
         return response
     }
